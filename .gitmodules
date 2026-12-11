@@ -1,0 +1,9 @@
+[submodule "c-string-library"]
+	path = c-string-library
+	url = https://github.com/Mashpoe/c-string-library/
+[submodule "tomlc17"]
+	path = tomlc17
+	url = https://github.com/cktan/tomlc17
+[submodule "c-vector"]
+	path = c-vector
+	url = https://github.com/Mashpoe/c-vector
