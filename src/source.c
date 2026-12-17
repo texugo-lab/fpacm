@@ -48,7 +48,7 @@ void registerrepo(string url, string branch) {
 			message("Registered repository\n", stdout, MESSAGE_INFO);
 
 			FILE* toml = fopen(fpacmPackage, "w");
-			fprintf(toml, "%s\n[repo2]\nurl = \"%s\"\nbranch = \"%s\"\ninitialized = false", fileContents, url, branch);
+			fprintf(toml, "%s\n[repo2]\nurl = \"%s\"\nbranch = \"%s\"", fileContents, url, branch);
 			fclose(toml);
 
 			string_free(fileContents);
@@ -73,7 +73,7 @@ void registerrepo(string url, string branch) {
 		toml_free(result);
 	}
 	FILE* toml = fopen(fpacmPackage, "w");
-	fprintf(toml, "[repo]\nurl = \"%s\"\nbranch=\"%s\"\ninitialized = false", url, branch);
+	fprintf(toml, "[repo]\nurl = \"%s\"\nbranch=\"%s\"", url, branch);
 	fclose(toml);
 
 	string* args = vector_create();
@@ -100,30 +100,33 @@ int run(int argc, char** argv) {
 	string_free(isgit);
 
 	FILE*  cmdToplevel = popen("git rev-parse --show-toplevel", "r");
-	string toplevel = string_create("");
-	while ((tmp = fgetc(cmdToplevel)) != EOF) string_add_char(&toplevel, tmp);
+	string head = string_create("");
+	while ((tmp = fgetc(cmdToplevel)) != EOF) string_add_char(&head, tmp);
 	pclose(cmdToplevel);
-	string_remove(toplevel, string_size(toplevel), 1);
+	string_remove(head, string_size(head), 1);
 
-	string fpacmHead = string_create(toplevel);
-	string fpacmPacks = string_create(toplevel);
-	string fpacmRepos = string_create(toplevel);
+	string fpacmHead = string_create(head);
+	string fpacmPacks = string_create(head);
+	string fpacmRepos = string_create(head);
+	string fpacmInits = string_create(head);
 
 	string_add(&fpacmHead, "/.fpacm");
 	string_add(&fpacmPacks, "/.fpacm/packs");
 	string_add(&fpacmRepos, "/.fpacm/repos");
+	string_add(&fpacmInits, "/.fpacm/inits");
 
 	if (!exists(fpacmHead)) create_directory(fpacmHead);
 	if (!exists(fpacmPacks)) create_directory(fpacmPacks);
 	if (!exists(fpacmRepos)) create_directory(fpacmRepos);
+	if (!exists(fpacmInits)) create_directory(fpacmInits);
 
-	string gitignoreLocation = string_create(toplevel);
+	string gitignoreLocation = string_create(head);
 	string_add(&gitignoreLocation, "/.gitignore");
 	string gitignoreFileContents = getFileContents(gitignoreLocation);
 
 	if (!substringinstring(gitignoreFileContents, ".fpacm\n")) {
 		FILE* gitignore = fopen(gitignoreLocation, "w");
-		fprintf(gitignore, "# ADDED BY FPACM DO NOT REMOVE\n.fpacm\n# YOU CAN START EDITING FROM HERE\n\n%s", gitignoreFileContents);
+		fprintf(gitignore, "# ADDED BY FPACM DO NOT REMOVE\n.fpacm\n.fpacm/packs/*\n.fpacm/repos/*\n# YOU CAN START EDITING FROM HERE\n\n%s", gitignoreFileContents);
 		fclose(gitignore);
 	}
 
@@ -174,7 +177,7 @@ int run(int argc, char** argv) {
 			string_free(fpacmHead);
 			string_free(fpacmPacks);
 			string_free(fpacmRepos);
-			string_free(toplevel);
+			string_free(head);
 			string_free(tmp);
 			return 1;
 		}
@@ -207,7 +210,7 @@ int run(int argc, char** argv) {
 		vector_free(args);
 	}
 
-	string_free(toplevel);
+	string_free(head);
 	string_free(fpacmHead);
 	string_free(fpacmPacks);
 	string_free(fpacmRepos);

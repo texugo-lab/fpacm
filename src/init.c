@@ -22,6 +22,15 @@ char* getRepoName(const char* repo) {
 	return repoName;
 }
 
+#define TINKERED(a)             \
+	do {                        \
+		fprintf(stderr, a);     \
+		string_free(tomlFile);  \
+		vector_free(tomlFiles); \
+		toml_free(result);      \
+		exit(1);                \
+	} while (0)
+
 void initializerepos() {
 	struct dirent* de;
 
@@ -43,28 +52,15 @@ void initializerepos() {
 	closedir(packs);
 
 	string** repos = vector_create();
-	for (int i = 0; i < 6; i++) vector_add(&repos, (string*)vector_create());
+	for (int i = 0; i < 2; i++) vector_add(&repos, (string*)vector_create());
 
 	const string* urls = repos[0];
 	const string* branches = repos[1];
-	const string* inits = repos[2];
-	const string* lines = repos[3];
-	const string* cols = repos[4];
-	const string* files = repos[5];
 
 	for (vec_size_t i = 0; i < vector_size(tomlFiles); i++) {
 		string tomlFile = tomlFiles[i];
 		string_insert(&tomlFile, 0, ".fpacm/packs/");
 		toml_result_t result = toml_parse_file_ex(tomlFile);
-
-#define TINKERED(a)             \
-	do {                        \
-		fprintf(stderr, a);     \
-		string_free(tomlFile);  \
-		vector_free(tomlFiles); \
-		toml_free(result);      \
-		exit(1);                \
-	} while (0)
 
 		if (!result.ok) {
 			TINKERED("Something went wrong with loading the package file\n");
@@ -72,39 +68,22 @@ void initializerepos() {
 
 		toml_datum_t repo = toml_seek(result.toptab, "repo.url");
 		toml_datum_t branch = toml_seek(result.toptab, "repo.branch");
-		toml_datum_t init = toml_seek(result.toptab, "repo.initialized");
 
 		if (repo.type != TOML_STRING ||
-			branch.type != TOML_STRING ||
-			init.type != TOML_BOOLEAN) TINKERED("You tinkered with the toml files didn't ya!\n");
+			branch.type != TOML_STRING) TINKERED("You tinkered with the toml files didn't ya!\n");
 
 		toml_datum_t repo2 = toml_seek(result.toptab, "repo2.url");
 		toml_datum_t branch2 = toml_seek(result.toptab, "repo2.branch");
-		toml_datum_t init2 = toml_seek(result.toptab, "repo2.initialized");
 
 		if ((repo2.type != TOML_UNKNOWN && repo2.type != TOML_STRING) ||
-			(branch2.type != TOML_UNKNOWN && branch2.type != TOML_STRING) ||
-			(init2.type != TOML_UNKNOWN && init2.type != TOML_BOOLEAN)) TINKERED("You tinkered with the toml files didn't ya!\n");
+			(branch2.type != TOML_UNKNOWN && branch2.type != TOML_STRING)) TINKERED("You tinkered with the toml files didn't ya!\n");
 
 		vector_add(&repos[0], string_create(repo.u.str.ptr));
 		vector_add(&repos[1], string_create(branch.u.str.ptr));
-		vector_add(&repos[2], string_create(init.u.boolean ? "true" : "false"));
-		char tmp[4];
-		snprintf(tmp, sizeof(tmp), "%d", init.lineno);
-		vector_add(&repos[3], string_create(tmp));
-		snprintf(tmp, sizeof(tmp), "%d", init.colno);
-		vector_add(&repos[4], string_create(tmp));
-		vector_add(&repos[5], string_create(tomlFile));
 
-		if (repo2.type == TOML_STRING && branch2.type == TOML_STRING && init2.type == TOML_BOOLEAN) {
+		if (repo2.type == TOML_STRING && branch2.type == TOML_STRING) {
 			vector_add(&repos[0], string_create(repo2.u.str.ptr));
 			vector_add(&repos[1], string_create(branch2.u.str.ptr));
-			vector_add(&repos[2], string_create(init2.u.boolean ? "true" : "false"));
-			snprintf(tmp, sizeof(tmp), "%d", init2.lineno);
-			vector_add(&repos[3], string_create(tmp));
-			snprintf(tmp, sizeof(tmp), "%d", init2.colno);
-			vector_add(&repos[4], string_create(tmp));
-			vector_add(&repos[5], string_create(tomlFile));
 		}
 
 		toml_free(result);
@@ -112,38 +91,36 @@ void initializerepos() {
 	}
 
 	for (vec_size_t i = 0; i < vector_size(repos[0]); i++) {
-		string repo = string_create(urls[i]);
-		string init = inits[i];
+		char   tmp;
+		FILE*  cmdToplevel = popen("git rev-parse --show-toplevel", "r");
+		string head = string_create("");
+		while ((tmp = fgetc(cmdToplevel)) != EOF) string_add_char(&head, tmp);
+		pclose(cmdToplevel);
+		string_remove(head, string_size(head), 1);
+
+		string url = string_create(urls[i]);
 		string branch = string_create(branches[i]);
-		string line = lines[i];
-		string col = cols[i];
-		string file = files[i];
-		string repoName = getRepoName(repo);
-		string repoLocation = string_create(".fpacm/repos/");
+		string repoName = getRepoName(url);
+		string repoLocation = string_create(head);
+		string_add(&repoLocation, "/.fpacm/repos/");
 		string_add(&repoLocation, repoName);
+		string repoInitLocation = string_create(url);
+		for (str_size i = 0; i < string_size(repoInitLocation); i++)
+			if (repoInitLocation[i] == '/') string_replace(&repoInitLocation, i, 1, "%");
 
-		if (strcmp(init, "true") == 0) continue;
+		string_insert(&repoInitLocation, 0, head);
+		string_insert(&repoInitLocation, strlen(head), "/.fpacm/inits/");
 
-		string fileContents = getFileContents(file);
-
-		int tmpline = 1;
-		int tmpcol = 0;
-
-		string fileContentsBeforeInitVar = string_create(fileContents);
-		string fileContentsAfterInitVar = string_create(fileContents);
-
-		for (size_t i = 0; i < strlen(fileContents); i++) {
-			if (fileContents[i] == '\n') {
-				tmpline++;
-				tmpcol = 0;
-			}
-			tmpcol++;
-
-			if (tmpline == atoi(line) && tmpcol == atoi(col)) {
-				string_remove(fileContentsBeforeInitVar, i + 1, string_size(fileContentsBeforeInitVar) - i - 1);
-				string_remove(fileContentsAfterInitVar, 0, i + strlen(init) + 1);
-				break;
-			}
+		if (exists(repoInitLocation)) {
+			message("Already initialized ", stdout, MESSAGE_INFO);
+			printf("'%s'\n", url);
+			string_free(url);
+			string_free(branch);
+			string_free(repoName);
+			string_free(repoLocation);
+			string_free(repoInitLocation);
+			string_free(head);
+			continue;
 		}
 
 		if (exists(repoLocation)) {
@@ -160,32 +137,27 @@ void initializerepos() {
 		}
 
 		string* args = vector_create();
-		vector_add6(&args, "git", "clone", repo, repoLocation, "-b", branch);
+		vector_add6(&args, "git", "clone", url, repoLocation, "-b", branch);
 		if (exec(args) != 0) {
 			message("Could not initialize repository '", stderr, MESSAGE_ERROR);
 			printf("%s'\n", repoName);
 			continue;
 		}
-		vector_free(args);
 
-		string_free(repo);
-		string_free(branch);
-		string_free(repoLocation);
-
-		FILE* fileOut = fopen(file, "w");
-		fprintf(fileOut, "%strue%s", fileContentsBeforeInitVar, fileContentsAfterInitVar);
-		fclose(fileOut);
+		create_directory(repoInitLocation);
 
 		string msg = string_create("Initialized repository '");
 		string_add(&msg, repoName);
 
-		string_free(repoName);
-
 		string_add(&msg, "'\n");
 		message(msg, stdout, MESSAGE_INFO);
 
-		string_free(fileContentsBeforeInitVar);
-		string_free(fileContentsAfterInitVar);
+		string_free(repoLocation);
+		vector_free(args);
+		string_free(url);
+		string_free(branch);
+		string_free(repoName);
+		string_free(repoInitLocation);
 		string_free(msg);
 	}
 

@@ -29,14 +29,7 @@ int exec(string* cmd) {
 
 	return status;
 }
-void message(const char* message, FILE* file, const char* code) {
-	char* tmp = string_create("[1;");
-	string_add(&tmp, code);
-	string_add(&tmp, "m[FPACM]:[0m ");
-	string_add(&tmp, message);
-	fprintf(file, "%s", tmp);
-	string_free(tmp);
-}
+void  message(const char* message, FILE* file, const char* code) { fprintf(file, "[1;%sm[FPACM]:[0m %s", code, message); }
 char* getFileContents(const char* path) {
 	string fileContents = string_create("");
 	char   tmp;

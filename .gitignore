@@ -1,6 +1,9 @@
 # ADDED BY FPACM DO NOT REMOVE
 .fpacm
-# NOW YOU CAN REMOVE
+.fpacm/packs
+.fpacm/repos
+# YOU CAN START EDITING FROM HERE
+
 build
 src/o
 main*
