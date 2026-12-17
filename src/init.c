@@ -1,34 +1,19 @@
+#include "init.h"
+
 #include <dirent.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "../c-string-library/str.h"
 #include "../c-vector/vec.h"
 #include "../tomlc17/src/tomlc17.h"
+#include "essentials.h"
 
-void create_directory(const string path);
-void remove_directory(const string path);
-int	 exists(const string path);
-void message(const string message, FILE* file, const string code) {
-	string tmp = string_create("[1;");
-	string_add(&tmp, code);
-	string_add(&tmp, "m[FPACM][0m ");
-	string_add(&tmp, message);
-	fprintf(file, "%s", tmp);
-	string_free(tmp);
-};
-
-int exec(const char* cmd) {
-	printf("[1;3;30m%s[0m\n", cmd);
-	return WEXITSTATUS(system(cmd));
-}
-
-string getreponame(const string repo) {
+char* getRepoName(const char* repo) {
 	string repoName = string_create(repo);
 	int	   j = 0;
-	for (int i = 0; i < strlen(repo); i++) {
+	for (size_t i = 0; i < strlen(repo); i++) {
 		char c = repoName[i];
 		j++;
 		if (c == '/' && i != strlen(repo) - 1) j = 0;
@@ -37,88 +22,10 @@ string getreponame(const string repo) {
 	return repoName;
 }
 
-#define vector(type) type*
-
-void registerrepo(string repo) {
-	string fpacmPackage = getreponame(repo);
-	string_add(&fpacmPackage, ".toml");
-	string_replace(&fpacmPackage, 0, 0, ".fpacm/packs/");
-
-	if (exists(fpacmPackage)) {
-		toml_result_t result = toml_parse_file_ex(fpacmPackage);
-		if (!result.ok) {
-			fprintf(stderr, "Something went wrong with the package '%s'\n", fpacmPackage);
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(1);
-		}
-		toml_datum_t tomlRepoName = toml_seek(result.toptab, "metadata.repo");
-
-		if (tomlRepoName.type != TOML_STRING) {
-			fprintf(stderr, "You tinkered with the toml files didn't ya!\n");
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(1);
-		}
-		if (strcmp(tomlRepoName.u.str.ptr, repo) == 0) {
-			printf("The repository already exists in the codebase\n");
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(0);
-		}
-
-		toml_datum_t tomlRepoName2 = toml_seek(result.toptab, "metadata.repo2");
-
-		if (tomlRepoName2.type == TOML_UNKNOWN) {
-			string fileContents = string_create("");
-			char   tmp;
-			FILE*  tomlread = fopen(fpacmPackage, "r");
-			while ((tmp = fgetc(tomlread)) != EOF) {
-				string_add_char(&fileContents, tmp);
-			}
-			fclose(tomlread);
-
-			message("Registered repository\n", stdout, "32");
-
-			FILE* toml = fopen(fpacmPackage, "w");
-			fprintf(toml, "%s\nrepo2 = \"%s\"", fileContents, repo);
-			fclose(toml);
-
-			string_free(fileContents);
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(0);
-		}
-
-		if (tomlRepoName2.type != TOML_STRING) {
-			fprintf(stderr, "You tinkered with the toml files didn't ya!\n");
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(1);
-		}
-		if (strcmp(tomlRepoName2.u.str.ptr, repo) == 0) {
-			printf("The repository already exists in the codebase\n");
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(0);
-		}
-
-		string_free(fpacmPackage);
-		toml_free(result);
-		exit(0);
-	}
-	FILE* toml = fopen(fpacmPackage, "w");
-	fprintf(toml, "[metadata]\nrepo = \"%s\"", repo);
-	fclose(toml);
-	message("Registered repository\n", stdout, "32");
-
-	string_free(fpacmPackage);
-}
-
 void initializerepos() {
 	struct dirent* de;
 
-	vector(string) tomlFiles = vector_create();
+	string* tomlFiles = vector_create();
 
 	DIR* packs = opendir(".fpacm/packs");
 
@@ -133,109 +40,161 @@ void initializerepos() {
 		vector_add(&tomlFiles, tomlFile);
 	}
 
-	vector(string) repos = vector_create();
+	closedir(packs);
 
-	for (int i = 0; i < vector_size(tomlFiles); i++) {
+	string** repos = vector_create();
+	for (int i = 0; i < 6; i++) vector_add(&repos, (string*)vector_create());
+
+	const string* urls = repos[0];
+	const string* branches = repos[1];
+	const string* inits = repos[2];
+	const string* lines = repos[3];
+	const string* cols = repos[4];
+	const string* files = repos[5];
+
+	for (vec_size_t i = 0; i < vector_size(tomlFiles); i++) {
 		string tomlFile = tomlFiles[i];
 		string_insert(&tomlFile, 0, ".fpacm/packs/");
 		toml_result_t result = toml_parse_file_ex(tomlFile);
+
+#define TINKERED(a)             \
+	do {                        \
+		fprintf(stderr, a);     \
+		string_free(tomlFile);  \
+		vector_free(tomlFiles); \
+		toml_free(result);      \
+		exit(1);                \
+	} while (0)
+
 		if (!result.ok) {
-			fprintf(stderr, "Something went wrong with initializing the file '%s'\n", tomlFile);
-			string_free(tomlFile);
-			vector_free(tomlFiles);
-			toml_free(result);
-			exit(1);
+			TINKERED("Something went wrong with loading the package file\n");
 		}
 
-		toml_datum_t repo = toml_seek(result.toptab, "metadata.repo");
-		if (repo.type != TOML_STRING) {
-			fprintf(stderr, "You tinkered with the toml files didn't ya!\n");
-			string_free(tomlFile);
-			vector_free(tomlFiles);
-			toml_free(result);
-			exit(1);
-		}
+		toml_datum_t repo = toml_seek(result.toptab, "repo.url");
+		toml_datum_t branch = toml_seek(result.toptab, "repo.branch");
+		toml_datum_t init = toml_seek(result.toptab, "repo.initialized");
 
-		toml_datum_t repo2 = toml_seek(result.toptab, "metadata.repo2");
-		if (repo2.type != TOML_UNKNOWN && repo2.type != TOML_STRING) {
-			fprintf(stderr, "You tinkered with the toml files didn't ya!\n");
-			string_free(tomlFile);
-			vector_free(tomlFiles);
-			toml_free(result);
-			exit(1);
-		}
+		if (repo.type != TOML_STRING ||
+			branch.type != TOML_STRING ||
+			init.type != TOML_BOOLEAN) TINKERED("You tinkered with the toml files didn't ya!\n");
 
-		vector_add(&repos, string_create(repo.u.str.ptr));
-		if (repo2.type == TOML_STRING) vector_add(&repos, string_create(repo2.u.str.ptr));
+		toml_datum_t repo2 = toml_seek(result.toptab, "repo2.url");
+		toml_datum_t branch2 = toml_seek(result.toptab, "repo2.branch");
+		toml_datum_t init2 = toml_seek(result.toptab, "repo2.initialized");
+
+		if ((repo2.type != TOML_UNKNOWN && repo2.type != TOML_STRING) ||
+			(branch2.type != TOML_UNKNOWN && branch2.type != TOML_STRING) ||
+			(init2.type != TOML_UNKNOWN && init2.type != TOML_BOOLEAN)) TINKERED("You tinkered with the toml files didn't ya!\n");
+
+		vector_add(&repos[0], string_create(repo.u.str.ptr));
+		vector_add(&repos[1], string_create(branch.u.str.ptr));
+		vector_add(&repos[2], string_create(init.u.boolean ? "true" : "false"));
+		char tmp[4];
+		snprintf(tmp, sizeof(tmp), "%d", init.lineno);
+		vector_add(&repos[3], string_create(tmp));
+		snprintf(tmp, sizeof(tmp), "%d", init.colno);
+		vector_add(&repos[4], string_create(tmp));
+		vector_add(&repos[5], string_create(tomlFile));
+
+		if (repo2.type == TOML_STRING && branch2.type == TOML_STRING && init2.type == TOML_BOOLEAN) {
+			vector_add(&repos[0], string_create(repo2.u.str.ptr));
+			vector_add(&repos[1], string_create(branch2.u.str.ptr));
+			vector_add(&repos[2], string_create(init2.u.boolean ? "true" : "false"));
+			snprintf(tmp, sizeof(tmp), "%d", init2.lineno);
+			vector_add(&repos[3], string_create(tmp));
+			snprintf(tmp, sizeof(tmp), "%d", init2.colno);
+			vector_add(&repos[4], string_create(tmp));
+			vector_add(&repos[5], string_create(tomlFile));
+		}
 
 		toml_free(result);
 		string_free(tomlFile);
 	}
 
-	for (int i = 0; i < vector_size(repos); i++) {
-		string repo = string_create(repos[i]);
-		string repoName = getreponame(repo);
+	for (vec_size_t i = 0; i < vector_size(repos[0]); i++) {
+		string repo = string_create(urls[i]);
+		string init = inits[i];
+		string branch = string_create(branches[i]);
+		string line = lines[i];
+		string col = cols[i];
+		string file = files[i];
+		string repoName = getRepoName(repo);
 		string repoLocation = string_create(".fpacm/repos/");
 		string_add(&repoLocation, repoName);
-		if (exists(repoLocation)) continue;
 
-		string cmd = string_create("git clone -q ");
-		string_add(&cmd, repo);
-		string_add(&cmd, " .fpacm/repos/");
-		string_add(&cmd, repoName);
-		exec(cmd);
+		if (strcmp(init, "true") == 0) continue;
 
-		string_free(cmd);
+		string fileContents = getFileContents(file);
+
+		int tmpline = 1;
+		int tmpcol = 0;
+
+		string fileContentsBeforeInitVar = string_create(fileContents);
+		string fileContentsAfterInitVar = string_create(fileContents);
+
+		for (size_t i = 0; i < strlen(fileContents); i++) {
+			if (fileContents[i] == '\n') {
+				tmpline++;
+				tmpcol = 0;
+			}
+			tmpcol++;
+
+			if (tmpline == atoi(line) && tmpcol == atoi(col)) {
+				string_remove(fileContentsBeforeInitVar, i + 1, string_size(fileContentsBeforeInitVar) - i - 1);
+				string_remove(fileContentsAfterInitVar, 0, i + strlen(init) + 1);
+				break;
+			}
+		}
+
+		if (exists(repoLocation)) {
+			for (unsigned int i = 2; i < 0x7ff; i++) {
+				string_replace(&repoLocation, 0, string_size(repoLocation), ".fpacm/repos/");
+				string_add(&repoLocation, repoName);
+				char num[5];
+				snprintf(num, sizeof(num), "%d", i);
+				string_add(&repoLocation, num);
+
+				string locationExists = (exists(repoLocation)) ? "true" : NULL;
+				if (locationExists == NULL) break;
+			}
+		}
+
+		string* args = vector_create();
+		vector_add6(&args, "git", "clone", repo, repoLocation, "-b", branch);
+		if (exec(args) != 0) {
+			message("Could not initialize repository '", stderr, MESSAGE_ERROR);
+			printf("%s'\n", repoName);
+			continue;
+		}
+		vector_free(args);
+
 		string_free(repo);
+		string_free(branch);
 		string_free(repoLocation);
-		string_free(repos[i]);
+
+		FILE* fileOut = fopen(file, "w");
+		fprintf(fileOut, "%strue%s", fileContentsBeforeInitVar, fileContentsAfterInitVar);
+		fclose(fileOut);
 
 		string msg = string_create("Initialized repository '");
 		string_add(&msg, repoName);
-		string_add(&msg, "'\n");
-		message(msg, stdout, "32");
 
-		string_free(msg);
 		string_free(repoName);
+
+		string_add(&msg, "'\n");
+		message(msg, stdout, MESSAGE_INFO);
+
+		string_free(fileContentsBeforeInitVar);
+		string_free(fileContentsAfterInitVar);
+		string_free(msg);
 	}
 
-	closedir(packs);
+	for (vec_size_t i = 0; i < vector_size(repos[0]); i++) {
+		string_free(repos[0][i]);
+		string_free(repos[1][i]);
+	}
 	vector_free(tomlFiles);
+	vector_free(repos[0]);
+	vector_free(repos[1]);
 	vector_free(repos);
-}
-
-int main(int argc, char** argv) {
-	create_directory(".fpacm");
-	create_directory(".fpacm/packs");
-	create_directory(".fpacm/repos");
-
-	for (int i = 1; i < argc; i++) {
-		string arg = string_create(argv[i]);
-
-		if (strcmp(argv[i], "repo") == 0) {
-			i++;
-			registerrepo(argv[i]);
-		} else if (strcmp(argv[i], "init") == 0) {
-			initializerepos();
-		} else if (strcmp(argv[i], "reset") == 0) {
-			remove_directory(".fpacm");
-
-			create_directory(".fpacm");
-			create_directory(".fpacm/packs");
-			create_directory(".fpacm/repos");
-		}
-
-		else {
-			string tmp = string_create("argument not found: '");
-			string_add(&tmp, arg);
-			string_add(&tmp, "'\n");
-			message(tmp, stderr, "91");
-			string_free(tmp);
-			exit(1);
-		}
-
-		string_free(arg);
-	}
-
-	return 0;
 }

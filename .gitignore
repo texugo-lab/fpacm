@@ -1,2 +1,7 @@
+# ADDED BY FPACM DO NOT REMOVE
 .fpacm
-fpacm
+# NOW YOU CAN REMOVE
+build
+src/o
+main*
+fpacm*
