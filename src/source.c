@@ -7,103 +7,12 @@
 
 #include "../c-string-library/str.h"
 #include "../c-vector/vec.h"
-#include "../tomlc17/src/tomlc17.h"
 #include "essentials.h"
 #include "init.h"
 #include "lua.h"
 
-void registerrepo(string url, string branch) {
-	string fpacmPackage = getRepoName(url);
-	string_add(&fpacmPackage, ".toml");
-	string_replace(&fpacmPackage, 0, 0, ".fpacm/packs/");
-
-	if (exists(fpacmPackage)) {
-		toml_result_t result = toml_parse_file_ex(fpacmPackage);
-		if (!result.ok) {
-			fprintf(stderr, "Something went wrong with the package '%s'\n", fpacmPackage);
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(1);
-		}
-		toml_datum_t tomlRepoName = toml_seek(result.toptab, "repo.url");
-
-		if (tomlRepoName.type != TOML_STRING) {
-			fprintf(stderr, "You tinkered with the toml files didn't ya!\n");
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(1);
-		}
-		if (strcmp(tomlRepoName.u.str.ptr, url) == 0) {
-			printf("The repository already exists in the codebase\n");
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(0);
-		}
-
-		toml_datum_t tomlRepoName2 = toml_seek(result.toptab, "repo2.url");
-
-		if (tomlRepoName2.type == TOML_UNKNOWN) {
-			string fileContents = getFileContents(fpacmPackage);
-
-			message("Registered repository\n", stdout, MESSAGE_INFO);
-
-			FILE* toml = fopen(fpacmPackage, "w");
-			fprintf(toml, "%s\n[repo2]\nurl = \"%s\"\nbranch = \"%s\"", fileContents, url, branch);
-			fclose(toml);
-
-			string_free(fileContents);
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(0);
-		}
-
-		if (tomlRepoName2.type != TOML_STRING) {
-			message("You tinkered with the toml files didn't ya!\n", stderr, MESSAGE_ERROR);
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(1);
-		}
-		if (strcmp(tomlRepoName2.u.str.ptr, url) == 0) {
-			message("The repository already exists in the codebase\n", stdout, MESSAGE_INFO);
-			string_free(fpacmPackage);
-			toml_free(result);
-			exit(0);
-		}
-
-		toml_free(result);
-	}
-	FILE* toml = fopen(fpacmPackage, "w");
-	fprintf(toml, "[repo]\nurl = \"%s\"\nbranch=\"%s\"", url, branch);
-	fclose(toml);
-
-	string* args = vector_create();
-
-	vector_add4(&args, "git", "add", fpacmPackage, "-f");
-	exec(args);
-
-	message("Registered repository\n", stdout, MESSAGE_INFO);
-
-	vector_free(args);
-	string_free(fpacmPackage);
-}
-
 int run(int argc, char** argv) {
-	FILE*  cmdIsgit = popen("git rev-parse --is-inside-work-tree", "r");
-	string isgit = string_create("");
-	char   tmp;
-	while ((tmp = fgetc(cmdIsgit)) != EOF) string_add_char(&isgit, tmp);
-	pclose(cmdIsgit);
-	if (strcmp(isgit, "true\n") != 0) {
-		message("Not in a git repository, initialize one to use fpacm\n", stderr, MESSAGE_ERROR);
-		exit(1);
-	}
-	string_free(isgit);
-
-	FILE*  cmdToplevel = popen("git rev-parse --show-toplevel", "r");
-	string head = string_create("");
-	while ((tmp = fgetc(cmdToplevel)) != EOF) string_add_char(&head, tmp);
-	pclose(cmdToplevel);
-	string_remove(head, string_size(head), 1);
+	string head = getGitHead();
 
 	string fpacmHead = string_create(head);
 	string fpacmPacks = string_create(head);
@@ -137,6 +46,7 @@ int run(int argc, char** argv) {
 	bool execute = false;
 
 	bool register_ = false;
+	bool remove = false;
 
 	string branch = "main";
 	string url;
@@ -149,6 +59,13 @@ int run(int argc, char** argv) {
 				message("Could not register repository\n", stderr, MESSAGE_ERROR);
 				exit(1);
 			}
+		} else if (strcmp(argv[i], "rm!") == 0 || strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--remove") == 0) {
+			remove = true;
+			if (i + 1 < argc) url = argv[++i];
+			else {
+				message("Could not remove repository\n", stderr, MESSAGE_ERROR);
+				exit(1);
+			}
 		} else if (strcmp(argv[i], "branch!") == 0 || strcmp(argv[i], "-B") == 0 || strcmp(argv[i], "--branch") == 0) {
 			if (i + 1 < argc) branch = argv[++i];
 			else {
@@ -157,16 +74,21 @@ int run(int argc, char** argv) {
 			}
 		} else if (strcmp(argv[i], "init!") == 0 || strcmp(argv[i], "-I") == 0 || strcmp(argv[i], "--init") == 0) initializerepos();
 		else if (strcmp(argv[i], "build!") == 0 || strcmp(argv[i], "-b") == 0 || strcmp(argv[i], "--build") == 0) build = true;
-		else if (strcmp(argv[i], "run!") == 0 || strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--run") == 0) execute = true;
+		else if (strcmp(argv[i], "run!") == 0 || strcmp(argv[i], "-x") == 0 || strcmp(argv[i], "--run") == 0) execute = true;
 		else if (strcmp(argv[i], "reset!") == 0 || strcmp(argv[i], "-R") == 0 || strcmp(argv[i], "--reset") == 0) {
-			remove_directory(fpacmHead);
+			string* execArgs = vector_create();
+			vector_add4(&execArgs, "git", "rm", "-rf", fpacmHead);
+			exec(execArgs);
+			vector_free(execArgs);
 
 			create_directory(fpacmHead);
 			create_directory(fpacmPacks);
 			create_directory(fpacmRepos);
 		} else if (strcmp(argv[i], "uninit!") == 0 || strcmp(argv[i], "-u") == 0 || strcmp(argv[i], "--uninit") == 0) {
 			remove_directory(fpacmRepos);
+			remove_directory(fpacmInits);
 			create_directory(fpacmRepos);
+			create_directory(fpacmInits);
 		}
 
 		else {
@@ -184,6 +106,7 @@ int run(int argc, char** argv) {
 	}
 
 	if (register_) registerrepo(url, branch);
+	if (remove) removerepo(url, branch);
 
 	if (build || execute) {
 		string* args = parseLua();
@@ -196,14 +119,22 @@ int run(int argc, char** argv) {
 			for (vec_size_t i = 0; i < vector_size(args); i++)
 				if (strcmp(args[i], "-o") == 0) output = args[i + 1];
 			message("Executing '[0;32m", stdout, MESSAGE_INFO);
-			printf("%s[0m'\n", output);
+			printf("%s[0m'\n\n", output);
 
 			string* execArgs = vector_create();
 			char	out[strlen(output) + 3];
 			snprintf(out, sizeof(out), "./%s", output);
 			vector_add(&execArgs, out);
-			int status = exec(execArgs);
+			cmd	 command = exec(execArgs);
+			bool newline = false;
+			for (size_t i = 0; i < 255; i++) {
+				if (command._stdout[i] == '\0') break;
+				if (command._stdout[i + 1] == '\0') newline = (command._stdout[i] == '\n');
+			}
+			printf("%s%s", command._stdout, (newline) ? "" : "[1;7m%[0m\n");
+			int status = command._return;
 			vector_free(execArgs);
+			printf("\n");
 			message("Exited with code [1;", stdout, MESSAGE_INFO);
 			printf("%sm%d[0m\n", (WEXITSTATUS(status) == 0) ? MESSAGE_INFO : MESSAGE_ERROR, WEXITSTATUS(status));
 		}

@@ -39,5 +39,7 @@
 
 void  initializerepos();
 char* getRepoName(const char* repo);
+void  removerepo(char* url, char* branch);
+void  registerrepo(char* url, char* branch);
 
 #endif

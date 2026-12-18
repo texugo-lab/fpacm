@@ -21,7 +21,6 @@ char* getRepoName(const char* repo) {
 	string_remove(repoName, 0, strlen(repo) - j);
 	return repoName;
 }
-
 #define TINKERED(a)             \
 	do {                        \
 		fprintf(stderr, a);     \
@@ -91,12 +90,7 @@ void initializerepos() {
 	}
 
 	for (vec_size_t i = 0; i < vector_size(repos[0]); i++) {
-		char   tmp;
-		FILE*  cmdToplevel = popen("git rev-parse --show-toplevel", "r");
-		string head = string_create("");
-		while ((tmp = fgetc(cmdToplevel)) != EOF) string_add_char(&head, tmp);
-		pclose(cmdToplevel);
-		string_remove(head, string_size(head), 1);
+		string head = getGitHead();
 
 		string url = string_create(urls[i]);
 		string branch = string_create(branches[i]);
@@ -113,7 +107,7 @@ void initializerepos() {
 
 		if (exists(repoInitLocation)) {
 			message("Already initialized ", stdout, MESSAGE_INFO);
-			printf("'%s'\n", url);
+			printf("'%s', moving on!\n", url);
 			string_free(url);
 			string_free(branch);
 			string_free(repoName);
@@ -138,7 +132,7 @@ void initializerepos() {
 
 		string* args = vector_create();
 		vector_add6(&args, "git", "clone", url, repoLocation, "-b", branch);
-		if (exec(args) != 0) {
+		if (exec(args)._return != 0) {
 			message("Could not initialize repository '", stderr, MESSAGE_ERROR);
 			printf("%s'\n", repoName);
 			continue;
@@ -146,11 +140,8 @@ void initializerepos() {
 
 		create_directory(repoInitLocation);
 
-		string msg = string_create("Initialized repository '");
-		string_add(&msg, repoName);
-
-		string_add(&msg, "'\n");
-		message(msg, stdout, MESSAGE_INFO);
+		message("Initialized repository ", stdout, MESSAGE_INFO);
+		printf("'%s'\n", url);
 
 		string_free(repoLocation);
 		vector_free(args);
@@ -158,7 +149,6 @@ void initializerepos() {
 		string_free(branch);
 		string_free(repoName);
 		string_free(repoInitLocation);
-		string_free(msg);
 	}
 
 	for (vec_size_t i = 0; i < vector_size(repos[0]); i++) {

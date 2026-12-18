@@ -5,6 +5,7 @@
 # YOU CAN START EDITING FROM HERE
 
 build
-src/o
 main*
 fpacm*
+*.o
+*.a
