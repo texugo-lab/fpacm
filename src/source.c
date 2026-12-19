@@ -111,8 +111,8 @@ int run(int argc, char** argv) {
 	if (build || execute) {
 		string* args = parseLua();
 		vector_insert(&args, 0, "fltcc");
-		vector_add2(&args, "-q", "-l");
-		exec(args);
+		vector_add2(&args, "-l", "-q");
+		nopipeexec(args);
 		if (execute) {
 			printf("\n");
 			string output = "a.out";

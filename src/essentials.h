@@ -16,4 +16,5 @@ int		   exists(const char* path);
 void	   message(const char* message, FILE* file, const char* code);
 char*	   getFileContents(const char* path);
 struct cmd exec(char** cmd);
+int		   nopipeexec(char** cmd);
 char*	   getGitHead();

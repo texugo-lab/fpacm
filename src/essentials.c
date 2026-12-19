@@ -48,6 +48,31 @@ cmd exec(string* command) {
 
 	return (cmd){._return = status, ._stdout = output};
 }
+
+int nopipeexec(string* command) {
+	printf("[1;3;30m");
+	vec_size_t i = 0;
+	string*	   command2 = vector_create();
+	for (; i < vector_size(command); i++) {
+		printf("%s ", command[i]);
+		string str = string_create(command[i]);
+		vector_add(&command2, str);
+	}
+	vector_add(&command2, NULL);
+	printf("[0m\n");
+
+	int	  status;
+	pid_t pid;
+
+	if ((pid = fork()) == 0) {
+		execvp(command2[0], command2);
+		message(command2[0], stderr, MESSAGE_ERROR);
+		_exit(127);
+	} else waitpid(pid, &status, 0);
+
+	return status;
+}
+
 void  message(const char* message, FILE* file, const char* code) { fprintf(file, "[1;%sm[FPACM]:[0m %s", code, message); }
 char* getFileContents(const char* path) {
 	string fileContents = string_create("");
